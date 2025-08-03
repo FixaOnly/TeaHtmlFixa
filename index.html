@@ -1,0 +1,138 @@
+<!DOCTYPE html><html lang="en" class="bg-black text-white">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fixa Team Room Chat</title>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-app.js";
+    import {
+      getDatabase,
+      ref,
+      push,
+      onChildAdded,
+      set,
+      serverTimestamp,
+      get,
+      child
+    } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-database.js";
+    import {
+      getStorage,
+      ref as sRef,
+      uploadBytes,
+      getDownloadURL
+    } from "https://www.gstatic.com/firebasejs/9.22.2/firebase-storage.js";const firebaseConfig = {
+  apiKey: "AIzaSyAk-K4OpybUDsFfGBdTl2h12nIBI_8mab4",
+  authDomain: "fixaxiterzweb.firebaseapp.com",
+  databaseURL: "https://fixaxiterzweb-default-rtdb.firebaseio.com",
+  projectId: "fixaxiterzweb",
+  storageBucket: "fixaxiterzweb.firebasestorage.app",
+  messagingSenderId: "724545824906",
+  appId: "1:724545824906:web:e3058b5697062e0ceee573"
+};
+const app = initializeApp(firebaseConfig);
+const db = getDatabase();
+const storage = getStorage(app);
+
+let username = localStorage.getItem("fixa_name");
+const blockedUntil = Number(localStorage.getItem("fixa_blockedUntil") || 0);
+const cooldownUntil = Number(localStorage.getItem("fixa_cooldown") || 0);
+const now = Date.now();
+const badWords = ["anjing","kontol","memek","peler","bangsat","babi"];
+const chatRef = ref(db, "fixachat/messages");
+const adminKey = "FIXAXITERZROOMCHATVIP";
+let isAdmin = false;
+
+if (!username || username === "null") {
+  let input = prompt("Masukkan nama:");
+  if (input === adminKey) {
+    input = prompt("Masukkan nama admin:");
+    isAdmin = true;
+    set(ref(db, `fixachat/admins/${input}`), true);
+  }
+  username = input;
+  localStorage.setItem("fixa_name", username);
+}
+
+if (blockedUntil > now) {
+  alert("Kamu diblokir sementara karena kata kasar. Tunggu 10 menit.");
+  document.body.innerHTML = "<h1 class='text-center mt-10'>Kamu diblokir 10 menit.</h1>";
+  throw new Error("Blokir aktif");
+}
+
+window.sendMessage = async () => {
+  const msg = document.getElementById("msg").value.trim();
+  if (!msg) return;
+
+  const now = Date.now();
+  if (now < cooldownUntil) {
+    alert("Tunggu 2 menit sebelum kirim pesan lagi.");
+    return;
+  }
+
+  if (badWords.some(w => msg.toLowerCase().includes(w))) {
+    localStorage.setItem("fixa_blockedUntil", now + 600000);
+    alert("Kata tidak sopan terdeteksi. Kamu diblokir 10 menit.");
+    location.reload();
+    return;
+  }
+
+  push(chatRef, {
+    name: username,
+    text: msg,
+    time: new Date().toLocaleTimeString(),
+    isAdmin,
+    type: "text"
+  });
+  localStorage.setItem("fixa_cooldown", now + 120000);
+  document.getElementById("msg").value = "";
+};
+
+window.sendVN = async () => {
+  const file = document.getElementById("vn").files[0];
+  if (!file) return;
+  const now = Date.now();
+  const fileRef = sRef(storage, `fixachat/vn/${now}.ogg`);
+  await uploadBytes(fileRef, file);
+  const url = await getDownloadURL(fileRef);
+  push(chatRef, {
+    name: username,
+    url,
+    time: new Date().toLocaleTimeString(),
+    isAdmin,
+    type: "vn"
+  });
+  document.getElementById("vn").value = "";
+};
+
+onChildAdded(chatRef, snap => {
+  const d = snap.val();
+  const div = document.createElement("div");
+  div.className = "mb-2";
+  const adminBadge = d.isAdmin ? "<span class='text-red-500 ml-1'>(ADMIN)</span>" : "";
+  if (d.type === "text") {
+    div.innerHTML = `<strong>${d.name}</strong>${adminBadge} <span class='text-xs text-gray-400'>${d.time}</span><br/><span>${d.text}</span>`;
+  } else if (d.type === "vn") {
+    div.innerHTML = `<strong>${d.name}</strong>${adminBadge} <span class='text-xs text-gray-400'>${d.time}</span><br/><audio controls src="${d.url}"></audio>`;
+  }
+  document.getElementById("chat").appendChild(div);
+  window.scrollTo(0, document.body.scrollHeight);
+});
+
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-black text-white font-sans">
+  <div class="p-4 max-w-xl mx-auto">
+    <h1 class="text-xl mb-4 font-bold text-red-500">FIXA ROOM CHAT</h1>
+    <div id="chat" class="space-y-2 mb-4 max-h-[60vh] overflow-y-auto bg-gray-900 p-3 rounded-xl"></div>
+    <div class="flex gap-2">
+      <input id="msg" type="text" placeholder="Ketik pesan..." class="flex-1 p-2 rounded bg-gray-800 text-white" />
+      <button onclick="sendMessage()" class="bg-red-500 px-4 py-2 rounded">Kirim</button>
+    </div>
+    <div class="mt-2 flex items-center gap-2">
+      <input type="file" accept="audio/*" id="vn" class="text-sm" />
+      <button onclick="sendVN()" class="bg-red-500 px-3 py-1 rounded">Kirim VN</button>
+    </div>
+  </div>
+</body>
+</html>
